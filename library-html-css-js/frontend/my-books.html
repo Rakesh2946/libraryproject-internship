@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Books - LibrarySys</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="container">
+    <div id="alertBox"></div>
+    <h2>My Borrowed Books</h2>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Book</th>
+            <th>Issue Date</th>
+            <th>Due Date</th>
+            <th>Status</th>
+            <th>Fine</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="myBooksBody">
+          <tr><td colspan="6" class="text-center text-muted">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    function statusBadge(t) {
+      if (t.status === "returned") return `<span class="badge badge-success">Returned</span>`;
+      if (t.is_overdue) return `<span class="badge badge-danger">Overdue</span>`;
+      return `<span class="badge badge-primary">Issued</span>`;
+    }
+
+    async function loadMyBooks() {
+      const tbody = document.getElementById("myBooksBody");
+      try {
+        const { transactions } = await api.myBooks();
+        if (!transactions.length) {
+          tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted">You haven't borrowed any books yet.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = transactions.map((t) => `
+          <tr class="${t.is_overdue ? "row-danger" : ""}">
+            <td>${escapeHtml(t.book_title)}</td>
+            <td>${formatDate(t.issue_date)}</td>
+            <td>${formatDate(t.due_date)}</td>
+            <td>${statusBadge(t)}</td>
+            <td>₹${t.fine_amount}</td>
+            <td>
+              ${t.status === "issued"
+                ? `<button class="btn btn-warning btn-sm return-btn" data-id="${t.id}">Return</button>`
+                : `<span class="text-muted">—</span>`}
+            </td>
+          </tr>
+        `).join("");
+
+        tbody.querySelectorAll(".return-btn").forEach((btn) => {
+          btn.addEventListener("click", () => returnBook(btn.dataset.id));
+        });
+      } catch (err) {
+        showAlert(err.message, "danger");
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted">Failed to load.</td></tr>`;
+      }
+    }
+
+    async function returnBook(txnId) {
+      try {
+        const res = await api.returnBook(txnId);
+        showAlert(res.fine > 0 ? `Book returned. Overdue fine: ₹${res.fine}` : "Book returned on time. No fine.", res.fine > 0 ? "warning" : "success");
+        loadMyBooks();
+      } catch (err) {
+        showAlert(err.message, "danger");
+      }
+    }
+
+    (async () => {
+      const user = await requireAuth();
+      if (!user) return;
+      loadMyBooks();
+    })();
+  </script>
+</body>
+</html>

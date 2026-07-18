@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard - LibrarySys</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="container">
+    <div id="alertBox"></div>
+    <h2>Dashboard</h2>
+
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card stat-primary"><h3>Total Books (titles)</h3><div class="value">—</div></div>
+      <div class="stat-card stat-success"><h3>Total Copies</h3><div class="value">—</div></div>
+      <div class="stat-card stat-warning"><h3>Currently Issued</h3><div class="value">—</div></div>
+      <div class="stat-card stat-danger"><h3>Overdue</h3><div class="value">—</div></div>
+    </div>
+
+    <div>
+      <a href="/books.html" class="btn btn-outline">Browse Books</a>
+      <a href="/my-books.html" class="btn btn-outline">My Issued Books</a>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    (async () => {
+      const user = await requireAuth();
+      if (!user) return;
+
+      try {
+        const stats = await api.dashboard();
+        const cards = document.querySelectorAll("#statsGrid .value");
+        cards[0].textContent = stats.total_books;
+        cards[1].textContent = stats.total_copies;
+        cards[2].textContent = stats.issued_count;
+        cards[3].textContent = stats.overdue_count;
+      } catch (err) {
+        showAlert(err.message, "danger");
+      }
+    })();
+  </script>
+</body>
+</html>

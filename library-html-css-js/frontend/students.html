@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Students - LibrarySys</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="container">
+    <div id="alertBox"></div>
+    <h2>Students</h2>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Role</th>
+            <th>Issued</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="studentsBody">
+          <tr><td colspan="5" class="text-center text-muted">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div id="studentDetails" style="margin-top:20px;"></div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    function renderTransactionsList(txns) {
+      if (!txns || !txns.length) return '<p class="text-muted">No transactions for this student.</p>';
+      return `
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Book</th>
+                <th>Issue Date</th>
+                <th>Due Date</th>
+                <th>Return Date</th>
+                <th>Status</th>
+                <th>Fine</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${txns.map(t => `
+                <tr class="${t.is_overdue ? 'row-danger' : ''}">
+                  <td>${escapeHtml(t.book_title)}</td>
+                  <td>${formatDate(t.issue_date)}</td>
+                  <td>${formatDate(t.due_date)}</td>
+                  <td>${t.return_date ? formatDate(t.return_date) : '—'}</td>
+                  <td>${t.status}</td>
+                  <td>₹${t.fine_amount}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    async function loadStudents() {
+      const tbody = document.getElementById('studentsBody');
+      try {
+        const { students } = await api.getStudents();
+        if (!students.length) {
+          tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted">No students yet.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = students.map(s => `
+          <tr>
+            <td>${escapeHtml(s.name)}</td>
+            <td>${escapeHtml(s.email)}</td>
+            <td>${escapeHtml(s.role)}</td>
+            <td class="text-center">${s.issued_count || 0}</td>
+            <td><button data-id="${s.id}" class="viewBtn">View</button></td>
+          </tr>
+        `).join('');
+
+        document.querySelectorAll('.viewBtn').forEach(btn => btn.addEventListener('click', async (e) => {
+          const id = e.currentTarget.dataset.id;
+          await loadStudentDetails(id);
+        }));
+      } catch (err) {
+        showAlert(err.message, 'danger');
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted">Failed to load.</td></tr>`;
+      }
+    }
+
+    async function loadStudentDetails(id) {
+      const box = document.getElementById('studentDetails');
+      box.innerHTML = '<p class="text-muted">Loading...</p>';
+      try {
+        const { member, transactions } = await api.getStudent(id);
+        box.innerHTML = `
+          <h3>Details — ${escapeHtml(member.name)}</h3>
+          <p><strong>Email:</strong> ${escapeHtml(member.email)}</p>
+          <p><strong>Role:</strong> ${escapeHtml(member.role)}</p>
+          <h4>Transactions</h4>
+          ${renderTransactionsList(transactions)}
+        `;
+      } catch (err) {
+        showAlert(err.message, 'danger');
+        box.innerHTML = '<p class="text-muted">Failed to load details.</p>';
+      }
+    }
+
+    (async () => {
+      const user = await requireAuth({ adminOnly: true });
+      if (!user) return;
+      loadStudents();
+    })();
+  </script>
+</body>
+</html>

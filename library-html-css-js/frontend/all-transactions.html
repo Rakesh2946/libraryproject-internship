@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>All Transactions - LibrarySys</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="container">
+    <div id="alertBox"></div>
+    <h2>All Transactions</h2>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Book</th>
+            <th>Member</th>
+            <th>Issue Date</th>
+            <th>Due Date</th>
+            <th>Return Date</th>
+            <th>Status</th>
+            <th>Fine</th>
+          </tr>
+        </thead>
+        <tbody id="txnsBody">
+          <tr><td colspan="7" class="text-center text-muted">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    function statusBadge(t) {
+      if (t.status === "returned") return `<span class="badge badge-success">Returned</span>`;
+      if (t.is_overdue) return `<span class="badge badge-danger">Overdue</span>`;
+      return `<span class="badge badge-primary">Issued</span>`;
+    }
+
+    async function loadTransactions() {
+      const tbody = document.getElementById("txnsBody");
+      try {
+        const { transactions } = await api.allTransactions();
+        if (!transactions.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">No transactions yet.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = transactions.map((t) => `
+          <tr class="${t.is_overdue ? "row-danger" : ""}">
+            <td>${escapeHtml(t.book_title)}</td>
+            <td>${escapeHtml(t.member_name)}</td>
+            <td>${formatDate(t.issue_date)}</td>
+            <td>${formatDate(t.due_date)}</td>
+            <td>${t.return_date ? formatDate(t.return_date) : "—"}</td>
+            <td>${statusBadge(t)}</td>
+            <td>₹${t.fine_amount}</td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        showAlert(err.message, "danger");
+        tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">Failed to load.</td></tr>`;
+      }
+    }
+
+    (async () => {
+      const user = await requireAuth({ adminOnly: true });
+      if (!user) return;
+      loadTransactions();
+    })();
+  </script>
+</body>
+</html>

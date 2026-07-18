@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Books - LibrarySys</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <nav class="navbar" id="navbar"></nav>
+
+  <div class="container">
+    <div id="alertBox"></div>
+
+    <div class="page-header">
+      <h2>Books</h2>
+      <a href="/add-book.html" class="btn btn-success hidden" id="addBookBtn">+ Add Book</a>
+    </div>
+
+    <form class="search-bar" id="searchForm">
+      <input type="text" id="searchInput" placeholder="Search by title, author, or genre...">
+      <button class="btn btn-primary" type="submit">Search</button>
+      <button class="btn btn-outline hidden" type="button" id="clearBtn">Clear</button>
+    </form>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Title</th>
+            <th>Author</th>
+            <th>Genre</th>
+            <th>ISBN</th>
+            <th>Available</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="booksTableBody">
+          <tr><td colspan="6" class="text-center text-muted">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    let currentUser = null;
+
+    async function loadBooks(query = "") {
+      const tbody = document.getElementById("booksTableBody");
+      tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted">Loading...</td></tr>`;
+      try {
+        const { books } = await api.getBooks(query);
+        renderBooks(books);
+      } catch (err) {
+        showAlert(err.message, "danger");
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted">Failed to load books.</td></tr>`;
+      }
+    }
+
+    function renderBooks(books) {
+      const tbody = document.getElementById("booksTableBody");
+      if (!books.length) {
+        tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted">No books found.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = books.map((b) => `
+        <tr>
+          <td>${escapeHtml(b.title)}</td>
+          <td>${escapeHtml(b.author)}</td>
+          <td>${escapeHtml(b.genre)}</td>
+          <td>${escapeHtml(b.isbn)}</td>
+          <td><span class="badge ${b.available_copies > 0 ? "badge-success" : "badge-secondary"}">${b.available_copies} / ${b.total_copies}</span></td>
+          <td class="actions-cell">
+            <button class="btn btn-primary btn-sm issue-btn" data-id="${b.id}" ${b.available_copies <= 0 ? "disabled" : ""}>Issue</button>
+            ${currentUser && currentUser.role === "admin" ? `
+              <a class="btn btn-outline btn-sm" href="/edit-book.html?id=${b.id}">Edit</a>
+              <button class="btn btn-danger btn-sm delete-btn" data-id="${b.id}" data-title="${escapeHtml(b.title)}">Delete</button>
+            ` : ""}
+          </td>
+        </tr>
+      `).join("");
+
+      tbody.querySelectorAll(".issue-btn").forEach((btn) => {
+        btn.addEventListener("click", () => issueBook(btn.dataset.id));
+      });
+      tbody.querySelectorAll(".delete-btn").forEach((btn) => {
+        btn.addEventListener("click", () => deleteBook(btn.dataset.id, btn.dataset.title));
+      });
+    }
+
+    async function issueBook(bookId) {
+      try {
+        const res = await api.issueBook(bookId);
+        showAlert(res.message, "success");
+        loadBooks(document.getElementById("searchInput").value.trim());
+      } catch (err) {
+        showAlert(err.message, "danger");
+      }
+    }
+
+    async function deleteBook(bookId, title) {
+      if (!confirm(`Delete "${title}"?`)) return;
+      try {
+        await api.deleteBook(bookId);
+        showAlert("Book removed.", "info");
+        loadBooks(document.getElementById("searchInput").value.trim());
+      } catch (err) {
+        showAlert(err.message, "danger");
+      }
+    }
+
+    document.getElementById("searchForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const q = document.getElementById("searchInput").value.trim();
+      document.getElementById("clearBtn").classList.toggle("hidden", !q);
+      loadBooks(q);
+    });
+
+    document.getElementById("clearBtn").addEventListener("click", () => {
+      document.getElementById("searchInput").value = "";
+      document.getElementById("clearBtn").classList.add("hidden");
+      loadBooks("");
+    });
+
+    (async () => {
+      currentUser = await requireAuth();
+      if (!currentUser) return;
+      if (currentUser.role === "admin") {
+        document.getElementById("addBookBtn").classList.remove("hidden");
+      }
+      loadBooks();
+    })();
+  </script>
+</body>
+</html>
